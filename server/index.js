@@ -387,14 +387,27 @@ io.on('connection', (socket) => {
 // ─── Start ───────────────────────────────────────────────────────────────────
 
 // PORT is declared near the top so the HTTP routes can build absolute URLs.
-server.listen(PORT, '0.0.0.0', () => {
-  const localIPs = getLocalIPs();
-  console.log('\n🚀 WebShare signaling server running');
+
+/** Print the addresses other devices should open, with a QR for the best one. */
+function printJoinInfo(localIPs, { first }) {
+  if (first) {
+    console.log('\n🚀 WebShare signaling server running');
+  } else {
+    console.log('\n🔄 Network changed — the address to open has moved');
+  }
+
   console.log(`   Local:   http://localhost:${PORT}`);
   localIPs.forEach((ip) => {
     console.log(`   Network: http://${ip}:${PORT}`);
   });
-  if (hasClientBuild) {
+
+  if (!hasClientBuild) {
+    console.log('\n   Dev client: http://<your-ip>:5173');
+    console.log('   Tip: `npm run build --prefix client` to serve the app from this port.\n');
+    return;
+  }
+
+  if (first) {
     console.log('\n   ✅ This device is the HOST — it serves the app to everyone else.');
     console.log('   Open a Network URL above on every device, including this one.');
     console.log('   No internet required — files transfer directly over WiFi.');
@@ -403,18 +416,34 @@ server.listen(PORT, '0.0.0.0', () => {
         GROUP_BY_SUBNET ? 'per /24 subnet (public hosting mode)' : 'single LAN room (default)'
       }`
     );
-
-    // Typing an address like 172.20.10.2:3001 on a phone is the most annoying
-    // part of getting started, so print a QR code for the best-guess address.
-    const primary = pickPrimaryIP(localIPs);
-    if (primary) {
-      const url = `http://${primary}:${PORT}`;
-      console.log(`\n   📱 Scan on your phone to open ${url}\n`);
-      qrcode.generate(url, { small: true });
-      console.log('');
-    }
-  } else {
-    console.log('\n   Dev client: http://<your-ip>:5173');
-    console.log('   Tip: `npm run build --prefix client` to serve the app from this port.\n');
   }
+
+  // Typing an address like 172.20.10.2:3001 on a phone is the most annoying
+  // part of getting started, so print a QR code for the best-guess address.
+  const primary = pickPrimaryIP(localIPs);
+  if (primary) {
+    const url = `http://${primary}:${PORT}`;
+    console.log(`\n   📱 Scan on your phone to open ${url}\n`);
+    qrcode.generate(url, { small: true });
+    console.log('');
+  } else {
+    console.log('\n   ⚠️  No network interface found — is WiFi connected?\n');
+  }
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  let lastSeen = getLocalIPs();
+  printJoinInfo(lastSeen, { first: true });
+
+  // The address other devices must open changes when this host joins a
+  // different network — exactly what happens when you start the server and
+  // then connect to a phone's hotspot. Without this the printed address and
+  // QR silently go stale and the other device can never reach us.
+  setInterval(() => {
+    const now = getLocalIPs();
+    if (now.join(',') !== lastSeen.join(',')) {
+      lastSeen = now;
+      printJoinInfo(now, { first: false });
+    }
+  }, 4000).unref();
 });

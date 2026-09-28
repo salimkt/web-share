@@ -19,17 +19,27 @@ export function ConnectPanel({ mode }) {
     }
 
     let cancelled = false;
-    fetch('/api/host-info')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.primary) setInfo(data);
-      })
-      .catch(() => {
-        // Not served by our own server — nothing to show.
-      });
+
+    const load = () =>
+      fetch('/api/host-info')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data?.primary) setInfo(data);
+        })
+        .catch(() => {
+          // Not served by our own server — nothing to show.
+        });
+
+    load();
+
+    // The host's address changes if it joins another network (e.g. you start
+    // the server, then connect to a phone's hotspot). Re-check so the address
+    // and QR on screen are never stale.
+    const timer = setInterval(load, 10000);
 
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [mode]);
 
