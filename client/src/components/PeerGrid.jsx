@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
 import { PeerCard } from './PeerCard';
 
+// Where the other device has to be for it to show up here differs per mode.
+const EMPTY_HINT = {
+  server:
+    "Open WebShare on another device connected to the same WiFi network. They'll appear here automatically.",
+  local:
+    'Tap Send above to get a code and QR for the other device — or open this page in another tab to try it here.',
+  relay:
+    'Waiting for the other device. On it, scan the QR or enter the room code — it will appear here.',
+  paired:
+    'Connecting to the paired device…',
+};
+
 export function PeerGrid({ peers, connected, mode, onSendFile }) {
   // If the signaling server can't be reached, explain why instead of spinning
   // forever — that's what a visitor sees on a statically hosted build with no
@@ -46,17 +58,7 @@ export function PeerGrid({ peers, connected, mode, onSendFile }) {
       <div className="empty-state" aria-live="polite">
         <div className="empty-state-icon" aria-hidden="true">📡</div>
         <h3>Waiting for others…</h3>
-        {mode === 'local' ? (
-          <p>
-            Open this page in another browser tab and it'll appear here, ready to
-            receive a file.
-          </p>
-        ) : (
-          <p>
-            Open WebShare on another device connected to the same WiFi network.
-            They'll appear here automatically.
-          </p>
-        )}
+        <p>{EMPTY_HINT[mode] ?? EMPTY_HINT.server}</p>
       </div>
     );
   }

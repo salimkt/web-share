@@ -4,24 +4,45 @@
 
 Transfer files directly between devices on the same WiFi using WebRTC. Files are sent peer-to-peer in the browser; they never touch a server.
 
-## 🧭 Read This First (pairing in three facts)
+## 📲 Pair Any Two Devices — No Server, No App Install
 
-Nearly every failed pairing comes down to one of these three. They are limits of
-browsers and networks, not bugs in WebShare.
+Open **[salimkt.github.io/web-share](https://salimkt.github.io/web-share/)** on both
+devices. Any device can start a share — a phone works just as well as a laptop.
 
-1. **A phone can't be the host.** The host runs a Node server, and no mobile
-   browser can run Node. Providing the WiFi and hosting the app are two
-   different jobs — a phone can do the first, never the second.
-2. **A browser can't open a listening port.** "Starting a host" means running
-   `npm start --prefix server` in a terminal. No web page — not this one, not
-   any — can make a device listen on a port.
-3. **The GitHub Pages build can't pair two devices.** It has no signaling
-   server, so it falls back to **tab mode** (`BroadcastChannel`), which reaches
-   only tabs of the *same browser* on the *same origin*. Two devices on the
-   Pages URL will never see each other, and a tab on `localhost:3001` will never
-   see a tab on the Pages URL either.
+**Online (fastest):**
+1. On the sending device tap **Send**. It shows a room code like `K7Q-4ZP` and a QR.
+2. On the other device, scan the QR with the **camera app** — or tap **Receive** and
+   type the code.
+3. Both devices appear in each other's list. Tap one and pick a file.
 
-**To pair a phone and a laptop, use [Offline / LAN Mode](#offline--lan-mode-the-way-to-pair-two-devices).**
+**No internet at all (offline QR):**
+1. On the sending device tap **Send → No internet? Pair offline**. It shows a QR.
+2. Scan it with the other device's camera app. That device shows a QR back.
+3. On the sending device tap **Scan the other device's code** and point it at it.
+
+Either way, **the file goes straight from one device to the other over your WiFi.**
+
+### How the three old limits are worked around
+
+| Limit | Workaround |
+|---|---|
+| A phone can't run a server, so it can't be the host | Nobody needs to host. Either device creates the pairing and both sides are equal. |
+| A browser can't open a port | It doesn't need to. WebRTC connects the two browsers directly; only the ~1 KB handshake has to travel between them. |
+| The static Pages site has no signaling server | **Online:** the handshake is relayed through free public MQTT brokers over `wss://`, **end-to-end encrypted** (AES-GCM, key derived from the room code; the topic is derived too, so the code never appears on the broker). **Offline:** the handshake is carried inside the QR codes themselves — no server of any kind. |
+
+Pages being HTTPS is what makes this work: it allows the in-app camera scanner,
+WebCrypto, and secure WebSocket connections. The service worker caches the app,
+so after one visit it opens with no internet.
+
+**Limits that remain:** offline QR pairing needs both devices on the same network,
+and it relies on the WiFi allowing local multicast (mDNS) — some guest or
+client-isolated networks block it; use an online code there. Online codes need
+internet for the few seconds of pairing. The relay only ever sees encrypted
+handshake messages, never files — but a 6-character code is short, so rooms are
+meant to be used and discarded.
+
+The self-hosted LAN mode below still works and is useful when you want one fixed
+address for everyone on a network.
 
 ## How It Works
 
@@ -55,7 +76,7 @@ Then open **http://localhost:5173** in your browser.
 
 This is for developing the UI. For actually pairing two devices, use LAN mode below.
 
-## Offline / LAN Mode (the way to pair two devices)
+## Self-Hosted LAN Mode
 
 This is the mode that needs **no internet at all**. One device runs the server, which serves both the UI and the signaling channel from a single origin:
 
@@ -176,37 +197,23 @@ If the app shows a **Tab mode** banner, no signaling server was reachable within
 3 seconds and it fell back to `BroadcastChannel` — you are not on a host's
 address. Go back to the host's `http://<host-ip>:3001`.
 
-## A Note on GitHub Pages
+## Transports, and which devices each one reaches
 
-The client is deployed to Pages at
-[salimkt.github.io/web-share](https://salimkt.github.io/web-share/). There is no
-server there, so it runs in **tab mode**: tabs of the same browser find each
-other over `BroadcastChannel` and transfer files to each other with no backend.
-The banner says so when this is active.
+The app picks a signaling transport automatically; the banner names the active one.
 
-**Tab mode cannot pair two devices.** `BroadcastChannel` is same-browser *and*
-same-origin only, so:
+| Mode | When | Reaches |
+|---|---|---|
+| **Room** | You tapped Send / joined a code | Any device with the code, anywhere with internet |
+| **Paired offline** | You completed the offline QR exchange | The one paired device, same network, no internet |
+| **Server** | The page is served by `npm start --prefix server` | Every device on that LAN |
+| **Tab** | None of the above (e.g. Pages before pairing) | Other tabs of this same browser only |
 
-- A phone and a laptop both on the Pages URL will never see each other.
-- Mixing origins never works either — a tab on `http://localhost:3001` and a tab
-  on the Pages URL are different origins, so even on one machine they can't see
-  each other.
-- Pages is HTTPS-only, and a secure page is forbidden from opening a
-  `ws://192.168.x.x` connection (mixed content), so the Pages build can't reach
-  a LAN server either.
-- A private LAN IP can't hold a valid TLS certificate, so the local server can't
-  be HTTPS.
-- WebRTC always needs a signaling channel to discover peers, and with no
-  internet that channel has to live on the LAN.
+Mixing origins never pairs: a tab on `http://localhost:3001` and a tab on the
+Pages URL are different sites. Use Send / Receive on both instead.
 
-Pages is a showcase: open it in two tabs of one browser to see a real transfer.
-
-**For phone ↔ laptop, use Offline / LAN Mode above.** Alternatively, to make the
-hosted build work across devices, deploy `server/` somewhere with HTTPS and set
-a repository variable `VITE_SIGNALING_URL` to its `wss://` URL — the Pages
-workflow picks it up automatically. That needs internet, but the file bytes
-still travel peer-to-peer over the local WiFi; only the handshake goes through
-the server.
+To use your own relay rather than the public brokers, deploy `server/` somewhere
+with HTTPS and set the repository variable `VITE_SIGNALING_URL` to its `wss://`
+URL — the Pages workflow picks it up automatically.
 
 ## HTTP Endpoints
 

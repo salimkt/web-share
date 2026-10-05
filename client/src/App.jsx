@@ -6,11 +6,66 @@ import { TransferDrawer } from './components/TransferDrawer';
 import { IncomingRequest } from './components/IncomingRequest';
 import { ConnectPanel } from './components/ConnectPanel';
 import { JoinHost } from './components/JoinHost';
+import { PairPanel } from './components/PairPanel';
 import { Avatar } from './components/shared';
 import './styles/index.css';
 
+// What each transport can reach, in the user's terms.
+const BANNER = {
+  connecting: {
+    icon: '⏳',
+    text: 'Getting ready…',
+  },
+  server: {
+    icon: '💡',
+    text: (
+      <>
+        Open <strong>WebShare</strong> on any device on this WiFi network — they'll appear
+        below. Click a peer to send them a file directly, no cloud involved.
+      </>
+    ),
+  },
+  local: {
+    icon: '📡',
+    text: (
+      <>
+        To share with another device, tap <strong>Send</strong> to get a code and QR, or{' '}
+        <strong>Receive</strong> to join one. Works with any phone or computer — files go
+        straight between the devices.
+      </>
+    ),
+  },
+  relay: {
+    icon: '🔐',
+    text: (
+      <>
+        <strong>Room mode</strong> — devices with this code appear below. Only an encrypted
+        handshake passes through the relay; files go directly between the devices.
+      </>
+    ),
+  },
+  paired: {
+    icon: '🔗',
+    text: (
+      <>
+        <strong>Paired offline</strong> — a direct link to the other device. No server and no
+        internet involved.
+      </>
+    ),
+  },
+};
+
 export default function App() {
-  const { connected, selfInfo, peers, on, emit, socketRef, mode } = useSocket();
+  const {
+    connected,
+    selfInfo,
+    peers,
+    on,
+    emit,
+    mode,
+    attachTransport,
+    detachTransport,
+  } = useSocket();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [incomingRequests, setIncomingRequests] = useState([]);
 
@@ -142,28 +197,26 @@ export default function App() {
 
       {/* ── Main ───────────────────────────────────────────────────────── */}
       <main className="main-content">
-        {/* Info banner */}
+        {/* Info banner — says which transport is live, because each one reaches
+            a different set of devices. */}
         <div className="info-banner" role="note">
-          <span className="info-banner-icon">{mode === 'local' ? '🪟' : '💡'}</span>
-          {mode === 'local' ? (
-            <span>
-              <strong>Tab mode</strong> — no signaling server here, so WebShare is pairing
-              tabs in this browser. Open this page in a second tab and it'll appear below.
-              To share between real devices, run WebShare on your own WiFi.
-            </span>
-          ) : (
-            <span>
-              Open <strong>WebShare</strong> on any device on this WiFi network — they'll appear below.
-              Click a peer to send them a file directly, no cloud involved.
-            </span>
-          )}
+          <span className="info-banner-icon" aria-hidden="true">{BANNER[mode]?.icon ?? '💡'}</span>
+          <span>{BANNER[mode]?.text ?? BANNER.server.text}</span>
         </div>
+
+        {/* Send / Receive: pair any two devices — no server needed */}
+        <PairPanel
+          mode={mode}
+          attachTransport={attachTransport}
+          detachTransport={detachTransport}
+          peersCount={peers.length}
+        />
 
         {/* How another device joins this host (LAN mode only) */}
         <ConnectPanel mode={mode} />
 
         {/* Join a host by pasting its address (the receiving side of pairing) */}
-        {connected && <JoinHost mode={mode} />}
+        {connected && (mode === 'server' || mode === 'local') && <JoinHost mode={mode} />}
 
         {/* Peer section */}
         <section aria-labelledby="peers-heading">

@@ -21,6 +21,13 @@ const TERMINAL_STATUSES = ['done', 'declined'];
 // ICE on a busy network can be slow, so be patient before giving up.
 const CONNECT_TIMEOUT_MS = 25000;
 
+// How long the sender waits for the receiver to confirm it has every byte.
+// Generous: a big file on slow WiFi can take a while to drain the buffer.
+const ACK_TIMEOUT_MS = 60000;
+
+// Fallback close on the receiver if the sender never closes after the ack.
+const RECEIVER_CLOSE_FALLBACK_MS = 5000;
+
 /**
  * Manages all WebRTC peer connections for file transfers.
  * One RTCPeerConnection per active transfer.
@@ -235,6 +242,18 @@ export function useWebRTC({ emit, on }) {
       sendNextChunk(transferId);
     };
 
+    // The receiver acknowledges over the same channel once it has every byte.
+    channel.onmessage = ({ data }) => {
+      if (typeof data !== 'string') return;
+      let message;
+      try {
+        message = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (message?.t === 'ack' && message.transferId === transferId) finishSend(transferId);
+    };
+
     channel.onerror = (e) => {
       console.error('DataChannel error (send):', e);
       updateTransfer(transferId, { status: 'failed' });
@@ -244,6 +263,23 @@ export function useWebRTC({ emit, on }) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     emit('webrtc-offer', { targetId: peerId, offer });
+  }
+
+  /** The receiver has the whole file: report done and release the connection. */
+  function finishSend(transferId) {
+    const state = sendBufferRef.current[transferId];
+    if (!state) return; // already finished (ack and timeout raced)
+    clearTimeout(state.ackTimer);
+    delete sendBufferRef.current[transferId];
+    updateTransfer(transferId, { status: 'done', progress: 100 });
+
+    // Capture the pc so a NEW transfer to the same peer started in the
+    // meantime (which replaces pcsRef[peerId]) isn't torn down.
+    const { peerId } = state;
+    const pcToClose = pcsRef.current[peerId];
+    setTimeout(() => {
+      if (pcsRef.current[peerId] === pcToClose) closePeerConnection(peerId);
+    }, 500);
   }
 
   function sendNextChunk(transferId) {
@@ -273,17 +309,22 @@ export function useWebRTC({ emit, on }) {
       if (end < file.size) {
         sendNextChunk(transferId);
       } else {
-        updateTransfer(transferId, { status: 'done', progress: 100 });
-        delete sendBufferRef.current[transferId];
-        // Small delay before closing to let the channel flush. Capture the
-        // current pc so that if the user starts a NEW transfer to the same peer
-        // within this window (replacing pcsRef[peerId]), we don't tear it down.
-        const pcToClose = pcsRef.current[peerId];
-        setTimeout(() => {
-          if (pcsRef.current[peerId] === pcToClose) {
+        // Every chunk is queued — but queued is not delivered. Up to
+        // ~CHUNK_SIZE * 8 can still be sitting in the send buffer, so don't
+        // report done or close until the receiver confirms (finishSend).
+        updateTransfer(transferId, { progress: 100 });
+        state.ackTimer = setTimeout(() => {
+          // No ack: a receiver running an older build never sends one. If the
+          // buffer has fully drained the bytes did go out, so accept it;
+          // otherwise the link died mid-transfer.
+          if (channel.readyState === 'open' && channel.bufferedAmount === 0) {
+            finishSend(transferId);
+          } else {
+            failTransfersForPeer(peerId, 'The receiver never confirmed it got the whole file');
+            delete sendBufferRef.current[transferId];
             closePeerConnection(peerId);
           }
-        }, 1000);
+        }, ACK_TIMEOUT_MS);
       }
     };
     reader.readAsArrayBuffer(slice);
@@ -311,6 +352,7 @@ export function useWebRTC({ emit, on }) {
             chunks: [],
             received: 0,
             total: meta.size,
+            channel,
           };
           updateTransfer(transferId, { status: 'receiving', progress: 0 });
         } catch {
@@ -381,13 +423,26 @@ export function useWebRTC({ emit, on }) {
       triggerDownload(blob, meta.filename);
       updateTransfer(transferId, { status: 'done', progress: 100 });
       delete receiveBufferRef.current[transferId];
-      // Let the sender observe the transfer finishing before tearing the
-      // connection down — closing instantly raises an error on its side.
+
+      // Tell the sender every byte arrived. It waits for this before calling
+      // the transfer done or closing: on its side "last chunk handed to
+      // send()" only means buffered, and closing then throws away whatever
+      // hadn't been transmitted yet.
+      try {
+        if (state.channel?.readyState === 'open') {
+          state.channel.send(JSON.stringify({ t: 'ack', transferId }));
+        }
+      } catch {
+        // The sender falls back to its own timeout.
+      }
+
+      // The sender closes as soon as it sees the ack; this is only a fallback,
+      // kept long enough that it can never cut the ack off in flight.
       // Guarded so a newer transfer to the same peer isn't closed.
       const pcToClose = pcsRef.current[fromId];
       setTimeout(() => {
         if (pcsRef.current[fromId] === pcToClose) closePeerConnection(fromId);
-      }, 1000);
+      }, RECEIVER_CLOSE_FALLBACK_MS);
     }
   }
 
