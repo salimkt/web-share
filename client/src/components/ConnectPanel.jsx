@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Shows the address other devices should open to join this host.
@@ -11,6 +11,10 @@ export function ConnectPanel({ mode }) {
   const [info, setInfo] = useState(null);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(true);
+  const [enlarged, setEnlarged] = useState(false);
+
+  const qrTriggerRef = useRef(null);
+  const closeRef = useRef(null);
 
   useEffect(() => {
     if (mode !== 'server') {
@@ -43,6 +47,31 @@ export function ConnectPanel({ mode }) {
     };
   }, [mode]);
 
+  // While the overlay is up it owns the keyboard and the screen: Escape closes
+  // it, and the page behind must not scroll away under the fullscreen code.
+  useEffect(() => {
+    if (!enlarged) return undefined;
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setEnlarged(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    closeRef.current?.focus();
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      // Runs on every way out — Escape, backdrop, Close — so the keyboard
+      // always goes back where it came from rather than to the top of the page.
+      // Doing this only in the Close handler missed Escape.
+      qrTriggerRef.current?.focus();
+    };
+  }, [enlarged]);
+
   if (!info) return null;
 
   async function copy() {
@@ -53,6 +82,10 @@ export function ConnectPanel({ mode }) {
     } catch {
       // Clipboard needs a secure context; the address is on screen anyway.
     }
+  }
+
+  function closeOverlay() {
+    setEnlarged(false);
   }
 
   return (
@@ -70,14 +103,29 @@ export function ConnectPanel({ mode }) {
 
       {open && (
         <div className="connect-panel-body">
-          <div className="connect-panel-qr" aria-hidden="true">
-            {/* Server-rendered SVG: keeps a QR library out of the bundle. */}
-            <div dangerouslySetInnerHTML={{ __html: info.qrSvg }} />
+          <div className="connect-panel-qr-wrap">
+            <button
+              ref={qrTriggerRef}
+              type="button"
+              className="connect-panel-qr-trigger"
+              onClick={() => setEnlarged(true)}
+              aria-label={`Enlarge the QR code for ${info.primary}`}
+            >
+              <span className="connect-panel-qr" aria-hidden="true">
+                {/* Server-rendered SVG: keeps a QR library out of the bundle. */}
+                <span dangerouslySetInnerHTML={{ __html: info.qrSvg }} />
+              </span>
+            </button>
+            <span className="connect-panel-qr-cta" aria-hidden="true">Tap to enlarge</span>
           </div>
 
           <div className="connect-panel-info">
             <p className="connect-panel-hint">
-              On the other device, join this WiFi and open this address — or scan the code.
+              Point the other device’s <strong>camera app</strong> at this code — it will
+              offer to open the link. Or type the address in below manually.
+            </p>
+            <p className="connect-panel-hint connect-panel-req">
+              Both devices have to be on the <strong>same WiFi network</strong>.
             </p>
 
             <button className="connect-panel-url" onClick={copy} title="Copy address">
@@ -100,6 +148,36 @@ export function ConnectPanel({ mode }) {
                 </p>
               </details>
             )}
+          </div>
+        </div>
+      )}
+
+      {enlarged && (
+        <div
+          className="qr-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`QR code to open ${info.primary}`}
+          onClick={closeOverlay}
+        >
+          {/* Clicks anywhere dismiss, so the card stops its own from bubbling. */}
+          <div className="qr-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="qr-modal-code" aria-hidden="true">
+              <div dangerouslySetInnerHTML={{ __html: info.qrSvg }} />
+            </div>
+            <p className="qr-modal-url">{info.primary}</p>
+            <p className="qr-modal-note">
+              Scan with the other device’s camera app, on the same WiFi.
+            </p>
+            <button
+              ref={closeRef}
+              type="button"
+              className="qr-modal-close"
+              onClick={closeOverlay}
+              aria-label="Close the enlarged QR code"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}

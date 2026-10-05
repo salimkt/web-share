@@ -5,6 +5,7 @@ import { PeerGrid } from './components/PeerGrid';
 import { TransferDrawer } from './components/TransferDrawer';
 import { IncomingRequest } from './components/IncomingRequest';
 import { ConnectPanel } from './components/ConnectPanel';
+import { JoinHost } from './components/JoinHost';
 import { Avatar } from './components/shared';
 import './styles/index.css';
 
@@ -160,6 +161,9 @@ export default function App() {
 
         {/* How another device joins this host (LAN mode only) */}
         <ConnectPanel mode={mode} />
+
+        {/* Join a host by pasting its address (the receiving side of pairing) */}
+        {connected && <JoinHost mode={mode} />}
 
         {/* Peer section */}
         <section aria-labelledby="peers-heading">

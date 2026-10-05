@@ -1,0 +1,156 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Join Host — paste a host's address to join it.
+   Maintained copy of the .join-host* rules (index.css is owned elsewhere).
+   Uses the shared design tokens from index.css; no colors are hard-coded so
+   the panel follows the light/dark theme switch for free.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.join-host {
+  background: var(--bg-surface, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-radius: var(--radius-md, 16px);
+  padding: var(--space-4, 16px);
+  margin-bottom: var(--space-5, 20px);
+  /* The address is long and unbreakable; never let it widen the page. */
+  overflow: hidden;
+}
+
+.join-host-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.join-host-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 var(--space-3, 12px);
+}
+
+.join-host-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: stretch;
+}
+
+.join-host-field {
+  /* flex-basis keeps the input on its own line below ~360px instead of
+     squeezing to an unusable width next to the buttons. */
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: 0 var(--space-3, 12px);
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-radius: var(--radius-sm, 10px);
+  transition: border-color var(--transition, 0.2s), box-shadow var(--transition, 0.2s);
+}
+
+.join-host-field:focus-within {
+  border-color: var(--accent-light, #818cf8);
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(99, 102, 241, 0.35));
+}
+
+.join-host-field.is-invalid {
+  border-color: var(--danger, #f43f5e);
+  box-shadow: 0 0 0 3px var(--danger-glow, rgba(244, 63, 94, 0.3));
+}
+
+.join-host-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;                 /* touch target */
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font);
+  /* 16px keeps iOS Safari from zooming the page when the field is focused. */
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.join-host-input::placeholder { color: var(--text-muted); }
+
+/* Clipboard shortcut — the whole point on a phone, so it gets a real target. */
+.join-host-paste {
+  flex-shrink: 0;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 var(--space-2, 8px);
+  background: none;
+  border: none;
+  color: var(--accent-text, #a5b4fc);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.join-host-paste:active { transform: scale(0.96); }
+
+.join-host-actions { margin-top: var(--space-2, 8px); }
+
+.join-host-go {
+  flex: 0 0 auto;
+}
+
+/* Where we're actually about to send the browser — a mistyped address is
+   obvious here before anything navigates. */
+.join-host-target {
+  display: block;
+  margin: var(--space-3, 12px) 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.join-host-target code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft, rgba(99, 102, 241, 0.16));
+  color: var(--accent-text, #a5b4fc);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: bottom;
+  /* Long addresses wrap instead of pushing the panel sideways. */
+  overflow-wrap: anywhere;
+}
+
+.join-host-example {
+  margin: var(--space-2, 8px) 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.join-host-example code {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.join-host-error {
+  margin: var(--space-3, 12px) 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--danger, #f43f5e);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 380px) {
+  /* Below this the input + Join button can't share a row comfortably. */
+  .join-host-go { width: 100%; }
+}
